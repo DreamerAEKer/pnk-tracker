@@ -1466,7 +1466,8 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
       const staff = (c.userStaff || c.sheetStaff || '').trim();
       const cause = (c.userCause || c.sheetCause || '').trim();
       const sol = (c.userSolution || c.sheetSolution || getSuggestedSolution(cause)).trim();
-      const staffCol = c.staffCol || 'K';
+      const causeCol = c.causeCol || 'K';
+      const staffCol = c.staffCol || (causeCol === 'M' ? 'L' : 'K');
       copyText(`${staff}\t${cause}\t${sol}`, `คัดลอกครบ 3 ช่อง (พนง.+สาเหตุ+แก้ไข) แถว ${c.rowNum} แล้ว • กด Ctrl+V ที่ช่อง ${staffCol}${c.rowNum} เติมครบ 3 ช่องทันที!`);
       const gid = state.tabGids[c.tabName] || c.gid || '';
       const url = buildSheetCellUrl(gid, staffCol, c.rowNum);
@@ -2131,9 +2132,9 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
                       <button class="btn btn-sm" style="padding:8px 10px;" onclick="copySingleCauseAndOpen('${c.barcode}')">
                         📋 เฉพาะสาเหตุ (${causeCol}${c.rowNum})
                       </button>
-                      ${(c.userStaff && causeCol === 'L') ? `
-                        <button class="btn btn-sm" style="padding:8px 10px; background:#eff6ff; border-color:#93c5fd; color:#1d4ed8; font-weight:700;" onclick="copySingleThreeColsAndOpen('${c.barcode}')" title="คัดลอกทั้งชื่อพนง. (${c.userStaff}) + สาเหตุ + แนวทางแก้ไข ไปวางที่ช่อง K${c.rowNum} ทีเดียวครบ 3 ช่อง">
-                          👤 ก๊อป 3 ช่อง (พนง.: ${c.userStaff}) วาง K${c.rowNum}
+                      ${(c.userStaff && (c.staffCol || causeCol === 'L' || causeCol === 'M')) ? `
+                        <button class="btn btn-sm" style="padding:8px 10px; background:#eff6ff; border-color:#93c5fd; color:#1d4ed8; font-weight:700;" onclick="copySingleThreeColsAndOpen('${c.barcode}')" title="คัดลอกทั้งชื่อพนง. (${c.userStaff}) + สาเหตุ + แนวทางแก้ไข ไปวางที่ช่อง ${c.staffCol || (causeCol === 'M' ? 'L' : 'K')}${c.rowNum} ทีเดียวครบ 3 ช่อง">
+                          👤 ก๊อป 3 ช่อง (พนง.: ${c.userStaff}) วาง ${c.staffCol || (causeCol === 'M' ? 'L' : 'K')}${c.rowNum}
                         </button>
                       ` : ''}
                     `}
@@ -2948,41 +2949,75 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
 
     function getTabColumnMapping(table) {
       const cols = (table && table.cols) || [];
+      let dateIdx = -1;
+      let serviceIdx = -1;
+      let officeCodeIdx = -1;
+      let officeNameIdx = -1;
+      let barcodeIdx = -1;
+      let bagTimeIdx = -1;
+      let operatorIdx = -1;
       let staffIdx = -1;
       let causeIdx = -1;
       let solIdx = -1;
 
       cols.forEach((c, idx) => {
         const lbl = (c.label || '').trim();
-        if (lbl.includes('ชื่อ') || lbl.includes('เจ้าหน้าที่') || lbl.includes('บกพร่อง')) staffIdx = idx;
-        else if (lbl.includes('สาเหตุ')) causeIdx = idx;
-        else if (lbl.includes('แนวทางแก้ไข')) solIdx = idx;
+        if (!lbl) return;
+        if (dateIdx === -1 && lbl.includes('วันที่') && !lbl.includes('เวลา')) dateIdx = idx;
+        else if (serviceIdx === -1 && lbl.includes('บริการ')) serviceIdx = idx;
+        else if (officeCodeIdx === -1 && (lbl.includes('รหัสที่ทำการ') || lbl.includes('รหัส'))) officeCodeIdx = idx;
+        else if (officeNameIdx === -1 && (lbl.includes('สถานที่') || (lbl.includes('ที่ทำการ') && !lbl.includes('รหัส')))) officeNameIdx = idx;
+        else if (barcodeIdx === -1 && (lbl.includes('หมายเลข') || (lbl.includes('สิ่งของ') && !lbl.includes('สแกน')))) barcodeIdx = idx;
+        else if (bagTimeIdx === -1 && (lbl.includes('เวลา') || lbl.includes('สแกน'))) bagTimeIdx = idx;
+        else if (operatorIdx === -1 && lbl.includes('ผู้ดำเนินการ')) operatorIdx = idx;
+        else if (staffIdx === -1 && (lbl.includes('ชื่อ') || lbl.includes('เจ้าหน้าที่') || lbl.includes('บกพร่อง'))) staffIdx = idx;
+        else if (causeIdx === -1 && lbl.includes('สาเหตุ')) causeIdx = idx;
+        else if (solIdx === -1 && (lbl.includes('แนวทางแก้ไข') || lbl.includes('แก้ไข'))) solIdx = idx;
       });
 
+      const base = dateIdx >= 0 ? dateIdx : 0;
+      if (dateIdx === -1) dateIdx = base;
+      if (serviceIdx === -1) serviceIdx = base + 2;
+      if (officeCodeIdx === -1) officeCodeIdx = base + 4;
+      if (officeNameIdx === -1) officeNameIdx = base + 5;
+      if (barcodeIdx === -1) barcodeIdx = base + 6;
+      if (bagTimeIdx === -1) bagTimeIdx = base + 8;
+      if (operatorIdx === -1) operatorIdx = base + 9;
+
       if (causeIdx === -1) {
-        if (cols.length > 12 && (cols[10].label.includes('ชื่อ') || cols[10].label.includes('เจ้าหน้าที่') || cols[10].label.includes('บกพร่อง'))) {
-          staffIdx = 10;
-          causeIdx = 11;
-          solIdx = 12;
+        const checkStaffIdx = base + 10;
+        const lblStaff = (cols[checkStaffIdx] && cols[checkStaffIdx].label) || '';
+        if (cols.length > base + 12 && (lblStaff.includes('ชื่อ') || lblStaff.includes('เจ้าหน้าที่') || lblStaff.includes('บกพร่อง'))) {
+          staffIdx = checkStaffIdx;
+          causeIdx = base + 11;
+          solIdx = base + 12;
         } else {
-          causeIdx = 10;
-          solIdx = 11;
+          causeIdx = base + 10;
+          solIdx = base + 11;
         }
       }
       if (solIdx === -1) {
         solIdx = causeIdx + 1;
       }
-      if (staffIdx === -1 && causeIdx === 11) {
-        staffIdx = 10;
+      if (staffIdx === -1 && causeIdx >= base + 11) {
+        staffIdx = causeIdx - 1;
       }
 
+      const toCol = i => (i >= 0 ? String.fromCharCode(65 + i) : '');
       return {
-        staffCol: staffIdx >= 0 ? String.fromCharCode(65 + staffIdx) : '',
-        causeCol: String.fromCharCode(65 + causeIdx),
-        solCol: String.fromCharCode(65 + solIdx),
+        dateIdx,
+        serviceIdx,
+        officeCodeIdx,
+        officeNameIdx,
+        barcodeIdx,
+        bagTimeIdx,
+        operatorIdx,
         staffIdx,
         causeIdx,
-        solIdx
+        solIdx,
+        staffCol: toCol(staffIdx),
+        causeCol: toCol(causeIdx),
+        solCol: toCol(solIdx)
       };
     }
 
@@ -3059,9 +3094,9 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
         let total = 0, unresolved = 0;
         table.rows.forEach((r, idx) => {
           const c = r.c || [];
-          const val = i => (c[i] ? String(c[i].f || c[i].v || '').trim() : '');
-          if (val(4) === TARGET_OFFICE_CODE || val(5).includes('ปณก') || val(5).includes('ปณ.กลาง')) {
-            const bc = val(6).toUpperCase();
+          const val = i => (i >= 0 && c[i] ? String(c[i].f || c[i].v || '').trim() : '');
+          if (val(mapping.officeCodeIdx) === TARGET_OFFICE_CODE || val(mapping.officeNameIdx).includes('ปณก') || val(mapping.officeNameIdx).includes('ปณ.กลาง')) {
+            const bc = val(mapping.barcodeIdx).toUpperCase();
             if (!bc) return;
             total++;
             const sheetStaff = mapping.staffIdx >= 0 ? val(mapping.staffIdx) : '';
@@ -3070,12 +3105,12 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
             upsertCase({
               tabName,
               gid: state.tabGids[tabName] || '',
-              date: val(0) || tabName,
+              date: val(mapping.dateIdx) || tabName,
               rowNum: idx + 2,
-              service: val(2),
+              service: val(mapping.serviceIdx),
               barcode: bc,
-              bagTime: val(8),
-              operator: val(9),
+              bagTime: val(mapping.bagTimeIdx),
+              operator: val(mapping.operatorIdx),
               sheetStaff,
               sheetCause,
               sheetSolution,
